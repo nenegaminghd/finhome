@@ -1,0 +1,275 @@
+// This is your Prisma schema file
+// Learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum Frequency {
+  DAILY
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
+  QUARTERLY
+  ANNUAL
+  ONE_TIME
+}
+
+enum CategoryGroup {
+  INCOME
+  NEED
+  WANT
+  LIFESTYLE
+  SAVINGS
+}
+
+enum DebtType {
+  CREDIT_CARD
+  STUDENT_LOAN
+  MORTGAGE
+  AUTO_LOAN
+  PERSONAL_LOAN
+  MEDICAL
+  OTHER
+}
+
+enum AssetType {
+  CASH
+  CHECKING
+  SAVINGS
+  INVESTMENT
+  RETIREMENT
+  REAL_ESTATE
+  VEHICLE
+  OTHER
+}
+
+// ─── Models ───────────────────────────────────────────────────────────────────
+
+model Household {
+  id        String   @id @default(cuid())
+  name      String
+  currency  String   @default("USD")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users       User[]
+  categories  Category[]
+  expenses    Expense[]
+  incomes     Income[]
+  budgets     Budget[]
+  debts       Debt[]
+  goals       SavingsGoal[]
+  bills       Bill[]
+  assets      Asset[]
+
+  @@map("households")
+}
+
+model User {
+  id          String   @id @default(cuid())
+  name        String
+  email       String   @unique
+  password    String
+  avatar      String?
+  color       String   @default("#6366f1")
+  householdId String
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  expenses Expense[]
+  incomes  Income[]
+
+  @@map("users")
+}
+
+model Category {
+  id          String        @id @default(cuid())
+  name        String
+  group       CategoryGroup
+  icon        String        @default("circle")
+  color       String        @default("#6366f1")
+  isDefault   Boolean       @default(false)
+  householdId String
+  household   Household     @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdAt   DateTime      @default(now())
+
+  expenses Expense[]
+  budgets  Budget[]
+
+  @@map("categories")
+}
+
+model Income {
+  id          String    @id @default(cuid())
+  source      String
+  description String?
+  amount      Decimal   @db.Decimal(12, 2)
+  frequency   Frequency
+  startDate   DateTime
+  endDate     DateTime?
+  isActive    Boolean   @default(true)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  householdId String
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("incomes")
+}
+
+model Expense {
+  id          String     @id @default(cuid())
+  description String
+  amount      Decimal    @db.Decimal(12, 2)
+  date        DateTime
+  categoryId  String
+  category    Category   @relation(fields: [categoryId], references: [id])
+  isRecurring Boolean    @default(false)
+  frequency   Frequency?
+  notes       String?
+  userId      String
+  user        User       @relation(fields: [userId], references: [id])
+  householdId String
+  household   Household  @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@map("expenses")
+}
+
+model Budget {
+  id          String    @id @default(cuid())
+  categoryId  String
+  category    Category  @relation(fields: [categoryId], references: [id])
+  amount      Decimal   @db.Decimal(12, 2)
+  month       Int       // 1-12
+  year        Int
+  alertAt     Int       @default(80) // percentage threshold for alert
+  householdId String
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([categoryId, month, year, householdId])
+  @@map("budgets")
+}
+
+model Debt {
+  id              String    @id @default(cuid())
+  name            String
+  type            DebtType
+  balance         Decimal   @db.Decimal(12, 2)
+  originalBalance Decimal   @db.Decimal(12, 2)
+  interestRate    Decimal   @db.Decimal(5, 2)
+  minPayment      Decimal   @db.Decimal(12, 2)
+  dueDay          Int?      // day of month (1-31)
+  isActive        Boolean   @default(true)
+  householdId     String
+  household       Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  payments DebtPayment[]
+
+  @@map("debts")
+}
+
+model DebtPayment {
+  id        String   @id @default(cuid())
+  debtId    String
+  debt      Debt     @relation(fields: [debtId], references: [id], onDelete: Cascade)
+  amount    Decimal  @db.Decimal(12, 2)
+  principal Decimal  @db.Decimal(12, 2)
+  interest  Decimal  @db.Decimal(12, 2)
+  date      DateTime
+  note      String?
+  createdAt DateTime @default(now())
+
+  @@map("debt_payments")
+}
+
+model SavingsGoal {
+  id            String    @id @default(cuid())
+  name          String
+  targetAmount  Decimal   @db.Decimal(12, 2)
+  currentAmount Decimal   @db.Decimal(12, 2) @default(0)
+  targetDate    DateTime?
+  icon          String    @default("target")
+  color         String    @default("#10b981")
+  isCompleted   Boolean   @default(false)
+  householdId   String
+  household     Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  contributions GoalContribution[]
+
+  @@map("savings_goals")
+}
+
+model GoalContribution {
+  id        String      @id @default(cuid())
+  goalId    String
+  goal      SavingsGoal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  amount    Decimal     @db.Decimal(12, 2)
+  date      DateTime
+  note      String?
+  createdAt DateTime    @default(now())
+
+  @@map("goal_contributions")
+}
+
+model Bill {
+  id          String    @id @default(cuid())
+  name        String
+  amount      Decimal   @db.Decimal(12, 2)
+  dueDay      Int       // day of month (1-31)
+  category    String    @default("Other")
+  isAutoPay   Boolean   @default(false)
+  isActive    Boolean   @default(true)
+  householdId String
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  payments BillPayment[]
+
+  @@map("bills")
+}
+
+model BillPayment {
+  id        String    @id @default(cuid())
+  billId    String
+  bill      Bill      @relation(fields: [billId], references: [id], onDelete: Cascade)
+  amount    Decimal   @db.Decimal(12, 2)
+  dueDate   DateTime
+  paidDate  DateTime?
+  isPaid    Boolean   @default(false)
+  createdAt DateTime  @default(now())
+
+  @@map("bill_payments")
+}
+
+model Asset {
+  id          String    @id @default(cuid())
+  name        String
+  type        AssetType
+  value       Decimal   @db.Decimal(12, 2)
+  description String?
+  householdId String
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("assets")
+}
